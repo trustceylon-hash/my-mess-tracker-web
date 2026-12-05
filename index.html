@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#126b49">
+<title>My Mess Tracker</title>
+<style>
+:root{--green:#126b49;--pale:#eaf5ef;--ink:#17231c;--muted:#66736b;--line:#e1e9e3;--bg:#f5f8f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:560px;margin:auto;padding:20px 16px 40px}
+header{background:linear-gradient(135deg,#126b49,#20865e);color:white;padding:22px;border-radius:22px;margin-bottom:16px}
+h1{font-size:25px;margin:0 0 5px}header p{margin:0;opacity:.9;font-size:14px}
+.card{background:white;border:1px solid var(--line);border-radius:18px;padding:17px;margin:13px 0;box-shadow:0 3px 14px #173c2410}
+label,.muted{color:var(--muted);font-size:13px}
+input[type=date]{display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font:inherit;margin-top:7px;background:white;color:var(--ink)}
+.meal{display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}
+.meal:last-child{border:0}.mealinfo{flex:1}.mealname{font-weight:700}.rate{font-size:13px;color:var(--muted)}
+.count{font-size:20px;font-weight:750;min-width:24px;text-align:center}
+button{border:0;border-radius:11px;padding:10px 14px;font:600 15px system-ui;cursor:pointer}
+.step{width:42px;height:42px;padding:0;background:#edf3ef;color:var(--green);font-size:23px}
+.add{background:var(--green);color:white}.secondary{background:var(--pale);color:var(--green)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--pale);padding:14px;border-radius:14px}
+.stat strong{display:block;font-size:23px;margin-top:4px}
+.total{font-size:24px;font-weight:800;color:var(--green)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.historyrow{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+small{color:var(--muted);line-height:1.5;display:block;margin-top:12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#17231c;color:white;padding:10px 16px;border-radius:30px;display:none;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>🍽️ My Mess Tracker</h1><p>Record your meals and track your monthly mess bill.</p></header>
+<section class="card">
+<label for="date">SELECT DATE</label>
+<input id="date" type="date">
+<div style="height:14px"></div>
+<div class="meal"><div class="mealinfo"><div class="mealname">🌅 Breakfast</div><div class="rate">5.80 QAR per meal</div></div><button class="step" data-change="-1" data-meal="breakfast" aria-label="Remove breakfast">−</button><span class="count" id="breakfast">0</span><button class="step add" data-change="1" data-meal="breakfast" aria-label="Add breakfast">+</button></div>
+<div class="meal"><div class="mealinfo"><div class="mealname">☀️ Lunch</div><div class="rate">5.80 QAR per meal</div></div><button class="step" data-change="-1" data-meal="lunch" aria-label="Remove lunch">−</button><span class="count" id="lunch">0</span><button class="step add" data-change="1" data-meal="lunch" aria-label="Add lunch">+</button></div>
+<div class="meal"><div class="mealinfo"><div class="mealname">🌙 Dinner</div><div class="rate">5.80 QAR per meal</div></div><button class="step" data-change="-1" data-meal="dinner" aria-label="Remove dinner">−</button><span class="count" id="dinner">0</span><button class="step add" data-change="1" data-meal="dinner" aria-label="Add dinner">+</button></div>
+</section>
+<section class="card">
+<div class="muted">SELECTED DAY TOTAL</div>
+<div class="row"><strong id="dayMeals" style="font-size:20px">0 meals</strong><span class="total" id="dayCost">0.00 QAR</span></div>
+</section>
+<section class="card">
+<div class="row"><strong>Monthly summary</strong><input id="month" type="month" style="border:1px solid var(--line);border-radius:9px;padding:7px;font:inherit"></div>
+<div class="stats" style="margin-top:13px">
+<div class="stat"><span class="muted">Total meals</span><strong id="monthMeals">0</strong></div>
+<div class="stat"><span class="muted">Amount payable</span><strong id="monthCost">0.00 QAR</strong></div>
+</div>
+<div class="muted" style="margin-top:13px" id="breakdown">Breakfast 0 · Lunch 0 · Dinner 0</div>
+</section>
+<section class="card">
+<strong>Daily history</strong>
+<div id="history" class="muted" style="margin-top:8px">No meals recorded this month.</div>
+</section>
+<section class="card">
+<div class="actions"><button class="secondary" id="export">Export monthly CSV</button><button class="secondary" id="backup">Backup data</button></div>
+<label for="restore" style="display:block;margin-top:14px">Restore a previous backup</label>
+<input id="restore" type="file" accept="application/json" style="margin-top:6px;max-width:100%">
+<small>Your records are saved in this browser on this phone. Use Backup data occasionally so you can restore them if browser data is cleared. This app works offline after opening once.</small>
+</section>
+</main><div id="toast"></div>
+<script>
+const RATE=5.80, KEY='myMessTracker_v1';
+let records={};
+try{records=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){records={}}
+const $=id=>document.getElementById(id);
+const today=new Date();
+const localDate=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)};
+$('date').value=localDate(today);$('month').value=localDate(today).slice(0,7);
+function getDay(date){return records[date]||{breakfast:0,lunch:0,dinner:0}}
+function save(){localStorage.setItem(KEY,JSON.stringify(records))}
+function money(n){return (n*RATE).toFixed(2)+' QAR'}
+function render(){
+ const date=$('date').value||localDate(new Date()),d=getDay(date);
+ ['breakfast','lunch','dinner'].forEach(m=>$(m).textContent=d[m]||0);
+ const total=(d.breakfast||0)+(d.lunch||0)+(d.dinner||0);
+ $('dayMeals').textContent=total+' meal'+(total===1?'':'s');$('dayCost').textContent=money(total);
+ const month=$('month').value||date.slice(0,7), rows=Object.entries(records).filter(([k])=>k.startsWith(month)).sort(([a],[b])=>a.localeCompare(b));
+ let sums={breakfast:0,lunch:0,dinner:0};
+ rows.forEach(([k,v])=>Object.keys(sums).forEach(m=>sums[m]+=Number(v[m]||0)));
+ const meals=sums.breakfast+sums.lunch+sums.dinner;
+ $('monthMeals').textContent=meals;$('monthCost').textContent=money(meals);
+ $('breakdown').textContent=`Breakfast ${sums.breakfast} · Lunch ${sums.lunch} · Dinner ${sums.dinner}`;
+ $('history').innerHTML=rows.length?rows.map(([k,v])=>{let n=v.breakfast+v.lunch+v.dinner;return `<div class="historyrow row"><span><b>${k}</b><br><span class="muted">B: ${v.breakfast} · L: ${v.lunch} · D: ${v.dinner}</span></span><b>${money(n)}</b></div>`}).join(''):'No meals recorded this month.';
+}
+document.querySelectorAll('[data-change]').forEach(btn=>btn.addEventListener('click',()=>{
+ const date=$('date').value,m=btn.dataset.meal,delta=Number(btn.dataset.change),d=getDay(date);
+ d[m]=Math.max(0,Number(d[m]||0)+delta);records[date]=d;save();render();
+}));
+$('date').addEventListener('change',render);$('month').addEventListener('change',render);
+function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$('export').onclick=()=>{const month=$('month').value;let lines=['Date,Breakfast,Lunch,Dinner,Total meals,Total QAR'];Object.entries(records).filter(([k])=>k.startsWith(month)).sort(([a],[b])=>a.localeCompare(b)).forEach(([k,v])=>{let n=v.breakfast+v.lunch+v.dinner;lines.push(`${k},${v.breakfast},${v.lunch},${v.dinner},${n},${(n*RATE).toFixed(2)}`)});download(`mess-meals-${month}.csv`,lines.join('\\n'),'text/csv');};
+$('backup').onclick=()=>download('my-mess-tracker-backup.json',JSON.stringify(records,null,2),'application/json');
+$('restore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data||typeof data!=='object'||Array.isArray(data))throw Error();records=data;save();render();alert('Backup restored successfully.')}catch(err){alert('That backup file could not be read.')}e.target.value='';};
+render();
+</script>
+</body></html>
